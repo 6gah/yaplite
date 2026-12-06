@@ -1,0 +1,54 @@
+/* The chat parts that load on first use: the emoji picker, suggestions, the
+   delete question, editing and the files waiting in the composer. */
+#confirm h2 { margin: 0 0 12px; font-size: 18px; }
+.editbox textarea { display: block; width: 100%; resize: none; max-height: 40dvh; padding: 8px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-2); line-height: 1.35; }
+.editnote { font-size: 12px; color: var(--dim); margin-top: 3px; }
+.editnote button { color: var(--link); }
+#confirm .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: var(--gutter); width: min(520px, 100%); max-height: 100%; overflow-y: auto; }
+#confirm p { margin: 0 0 10px; color: var(--text-2); }
+#cprev { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; max-height: 120px; overflow: hidden; overflow-wrap: anywhere; font-size: 14px; }
+#cprev b { margin-right: 8px; }
+#confirm .btns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+#confirm .btns button { border-radius: 6px; padding: 6px 14px; text-align: center; }
+#cno { border: 1px solid var(--line); }
+#cyes { background: var(--alert); color: #fff; font-weight: 600; }
+#tray { display: none; gap: 8px; flex-wrap: wrap; padding: 0 0 8px; }
+#tray.on { display: flex; }
+#tray.busy { opacity: .55; pointer-events: none; }
+.chip { display: flex; align-items: center; gap: 8px; max-width: 240px; padding: 6px 6px 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 13px; }
+.chip img, .chip .fic { width: 36px; height: 36px; flex: none; border-radius: 4px; }
+.chip img { object-fit: cover; }
+.chip .fic { display: flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--dim); font-size: 10px; font-weight: 700; text-transform: uppercase; overflow: hidden; }
+.chip .meta { min-width: 0; display: flex; flex-direction: column; }
+.chip .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip small { color: var(--dim); }
+.chip button { color: var(--dim); padding: 6px 8px; border-radius: 4px; }
+.chip button:hover { color: var(--alert); background: var(--sel); }
+#ac { display: none; position: absolute; left: var(--gutter); right: var(--gutter); bottom: 100%; margin-bottom: 4px; max-height: min(264px, 40dvh); overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 6; padding: 4px; }
+#ac.on { display: block; }
+#ac .opt { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; min-height: 32px; }
+#ac .opt[aria-selected=true] { background: var(--sel); }
+#ac .opt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ac .opt small { color: var(--dim); }
+#ac .em { width: 24px; text-align: center; font-size: 20px; line-height: 1; flex: none; }
+#ac .em .ce { width: 22px; height: 22px; margin: 0 auto; }
+#picker { display: none; position: fixed; z-index: 50; flex-direction: column; width: 352px; height: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+#picker.on { display: flex; }
+#psearch { margin: 8px; padding: 7px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); }
+#ptabs { display: flex; gap: 2px; padding: 0 8px 6px; overflow-x: auto; border-bottom: 1px solid var(--line); flex: none; }
+#ptabs button { flex: none; min-width: 30px; height: 30px; padding: 0 4px; text-align: center; border-radius: 6px; font-size: 18px; line-height: 30px; color: var(--text-2); }
+#ptabs button:hover { background: var(--sel); }
+#pbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.psec { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+.psec h3 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); }
+.pgrid button { height: 34px; display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; border-radius: 6px; }
+.pgrid button:hover, .pgrid button:focus-visible { background: var(--sel); }
+.pgrid .ce { width: 24px; height: 24px; }
+#pbody .empty { padding: 20px 4px; text-align: center; }
+
+@media (max-width: 760px) {
+  #picker { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: min(56dvh, 440px); border-radius: 12px 12px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+  .pgrid { grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); }
+  .pgrid button { height: 40px; }
+}

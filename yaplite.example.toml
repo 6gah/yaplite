@@ -1,0 +1,33 @@
+# yaplite's settings. Copy to ~/.config/yaplite/config.toml (or anywhere, and
+# pass --config FILE). Every key is optional; environment variables
+# (YAPLITE_LISTEN, YAPLITE_PUBLIC_URL, ...) beat what is written here.
+# Relative paths are relative to this file; ~ is your home.
+
+# Where to listen. Keep it on 127.0.0.1 and put HTTPS in front (a reverse
+# proxy or a tunnel). 0.0.0.0 is for Docker, where the host maps the port.
+listen = "127.0.0.1:8095"
+
+# The address you open it at. It is allowed as an origin, `yaplite login-url`
+# prints it, and the login cookie is Secure behind HTTPS.
+#public_url = "https://text.example.com"
+
+# More origins that may use the socket and post (rarely needed).
+#origins = ["https://other.example.com"]
+
+# Where the gate's secret lives (made on first run, mode 600).
+#data_dir = "~/.config/yaplite"
+#secret_file = "~/.config/yaplite/secret"
+
+# Your Discord token, in a file only you can read: chmod 600. It is read
+# once at start and never logged, printed or sent to the page.
+token_file = "~/.config/yaplite/token"
+
+# Read the login Yapfast keeps in this machine's keyring instead, if you
+# use Yapfast on the same machine and account. Off unless set.
+#yapfast_login = true
+
+# error, warn, info or debug. RUST_LOG is ignored on purpose.
+#log = "info"
+
+# Pictures (avatars, icons, previews) kept in memory, in MB.
+#image_cache_mb = 32

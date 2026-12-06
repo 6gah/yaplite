@@ -1,0 +1,26 @@
+/* The call: its panel above the settings at the foot of the list, as in
+   Discord, the rings on who speaks, and the call button in the top bar. */
+#call { border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 55%, var(--panel)); padding: 8px 10px 8px var(--gutter); }
+#call[hidden], #ctop[hidden] { display: none; }
+.crow { display: flex; align-items: center; gap: 4px; min-height: 34px; }
+.cinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+#cst { color: var(--ok); font-size: 14px; }
+#call.joining #cst { color: var(--warn); }
+#cwhere { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cme { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); border-radius: 4px; }
+#cme.spk { color: var(--ok); }
+.cbtn { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; color: var(--text-2); flex: none; }
+.cbtn:hover { background: var(--sel); color: var(--text); }
+#call .x, #ctop .x { display: none; }
+.cbtn.on { color: var(--alert); }
+#call .cbtn.on .x { display: inline; }
+.cbtn.red:hover { color: var(--alert); }
+#cnote { font-size: 12px; color: var(--warn); }
+#cnote:empty { display: none; }
+#cnote button { color: var(--link); text-decoration: underline; font-size: 12px; }
+.vp .av { transition: box-shadow .1s; }
+.vp.spk .av { box-shadow: 0 0 0 2px var(--ok); }
+.vp.spk span { color: var(--text); }
+.row.vc.incall { color: var(--text); }
+#ctop { color: var(--ok); display: none; }
+@media (max-width: 1100px) { #ctop:not([hidden]) { display: grid; place-items: center; } }

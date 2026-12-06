@@ -1,0 +1,30 @@
+/* The settings panel, which loads when it first opens. */
+#set .sheet { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+#set .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+#set .tabs button { padding: 8px 12px; color: var(--dim); border-bottom: 2px solid transparent; white-space: nowrap; }
+#set .tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--accent); }
+#set .tabs .x { margin-left: auto; font-size: 16px; }
+#set .body { padding: var(--gutter); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; }
+#set h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+#set label { display: flex; align-items: center; gap: 8px; }
+#set .col { display: flex; flex-direction: column; gap: 6px; }
+#set select, #set input[type=text], #set textarea { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+#set textarea { width: 100%; min-height: 140px; font: 13px/1.4 var(--mono); resize: vertical; white-space: pre; }
+#set .go { align-self: flex-start; background: var(--accent); color: var(--on-accent); border-radius: 6px; padding: 6px 14px; }
+#set .go.quiet { background: var(--panel-2); color: var(--text); }
+#set .go:disabled { opacity: .5; cursor: default; }
+#set .row2 { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+#set .note { color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
+#set .ok { color: var(--ok); }
+#set .bad { color: var(--alert); }
+#set code { font-family: var(--mono); font-size: 12px; background: var(--panel-2); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+#set .qr { width: 200px; max-width: 100%; border-radius: 8px; overflow: hidden; background: #fff; }
+#set .qr svg { display: block; width: 100%; height: auto; }
+#set dl { gap: 6px 12px; }
+#set dt { font-family: var(--mono); font-size: 13px; color: var(--text); white-space: nowrap; }
+#set .grow { flex: 1; }
+@media (max-width: 520px) {
+  #set .tabs { padding: 8px 4px 0; gap: 0; }
+  #set .tabs button { padding: 8px 6px; font-size: 12.5px; }
+  #set .tabs .x { font-size: 16px; padding: 8px 8px; }
+}

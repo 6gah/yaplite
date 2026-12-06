@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>yaplite</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>{{boot}}</script>
+<style>{{css}}</style>
+</head>
+<body>
+<aside id="side" aria-label="Servers and messages">
+  <div id="me"><span id="dot" title="connecting"></span><b id="who">yaplite</b></div>
+  <div id="find"><input id="filter" type="search" placeholder="Find (Ctrl+K)" autocomplete="off" aria-label="Find a server, channel or person"><button id="uo" type="button" aria-pressed="false" title="Unread only (Alt+U)">Unread</button></div>
+  <nav id="nav"></nav>
+  <div id="prefs"><button id="set-btn" type="button" aria-haspopup="dialog">Settings</button></div>
+</aside>
+<div id="scrim"></div>
+<main id="main">
+  <header id="top">
+    <button id="menu" aria-label="Open the channel list">&#9776;</button>
+    <span id="title">yaplite</span>
+    <span id="topic"></span>
+    <button id="ppl-btn" aria-pressed="false" aria-label="People in this channel">People</button>
+  </header>
+  <section id="msgs" aria-live="polite" tabindex="0" aria-label="Messages"><div id="hint">Pick a channel on the left.</div></section>
+  <button id="jump">New messages</button>
+  <div id="drop">Drop files to attach them</div>
+  <form id="composer" autocomplete="off">
+    <div id="toast" role="alert"></div>
+    <div id="replying"><span></span><button type="button" aria-label="Cancel the reply">&#10005;</button></div>
+    <div id="box">
+      <button type="button" id="attach" class="ico" aria-label="Attach files" title="Attach files" disabled>&#128206;</button>
+      <input type="file" id="pick" multiple hidden>
+      <textarea id="text" rows="1" placeholder="Pick a channel" disabled aria-label="Message"></textarea>
+      <button type="button" id="stk" class="ico" title="Stickers" disabled>&#128444;</button>
+      <button type="button" id="emo" class="ico" aria-label="Emoji" title="Emoji" aria-haspopup="dialog" disabled>&#128578;</button>
+      <button id="send" type="submit" disabled>Send</button>
+    </div>
+    <div id="typing" aria-live="polite"></div>
+  </form>
+</main>
+<aside id="people" aria-label="People in this channel"></aside>
+<div id="card-scrim" class="scrim2"><div id="card" role="dialog" aria-label="Profile"></div></div>
+<div id="viewer" class="scrim2" role="dialog" aria-label="Picture"><img alt=""><div class="bar"><a target="_blank" rel="noopener noreferrer">Open original</a><button type="button">Close</button></div></div>
+<script>{{js}}</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+/* The sticker picker and the Lottie player, loaded the first time one is used. */
+#spicker { display: none; position: fixed; z-index: 50; flex-direction: column; width: 352px; height: 380px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+#spicker.on { display: flex; }
+#ssearch { margin: 8px; padding: 7px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--bg); }
+#sbody { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.ssec { content-visibility: auto; contain-intrinsic-size: auto 200px; }
+.ssec h3 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--dim); }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 4px; }
+.sgrid button { height: 80px; display: flex; align-items: center; justify-content: center; border-radius: 6px; }
+.sgrid button:hover, .sgrid button:focus-visible { background: var(--sel); }
+.sgrid img { width: 72px; height: 72px; object-fit: contain; }
+#sbody .empty { padding: 20px 4px; text-align: center; }
+.stk div { width: 160px; height: 160px; max-width: 100%; }
+.stk div canvas { display: block; }
+@media (max-width: 760px) {
+  #spicker { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: min(56dvh, 440px); border-radius: 12px 12px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+}

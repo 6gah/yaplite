@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<title>yaplite setup</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{{css}}">
+</head>
+<body>
+<main>
+  <h1>Welcome to yaplite</h1>
+  <p class="lead">Link your Discord account to start. Nothing to copy or paste.</p>
+  <ol>
+    <li>Open Discord on your phone.</li>
+    <li>Go to <b>Settings</b>, then <b>Scan QR Code</b>.</li>
+    <li>Scan the code below and confirm.</li>
+  </ol>
+  <div id="stage" aria-live="polite"><p class="note">Asking Discord for a code...</p></div>
+  <label id="auto" hidden><input type="checkbox" id="auto1"> Start yaplite when I sign in to this computer</label>
+  <p id="automsg" class="note"></p>
+  <p class="note">Your login is kept on this computer, in a file only you can read. It is never sent anywhere but to Discord.</p>
+</main>
+<script src="{{js}}"></script>
+</body>
+</html>

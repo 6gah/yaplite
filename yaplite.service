@@ -1,0 +1,43 @@
+# A systemd user unit for yaplite. Nothing here installs or starts it:
+#
+#   install -Dm755 target/release/yaplite ~/.local/bin/yaplite
+#   install -Dm600 yaplite.example.toml ~/.config/yaplite/config.toml   (then edit it)
+#   install -Dm600 /dev/stdin ~/.config/yaplite/token                    (paste the token, Ctrl-D)
+#   ~/.local/bin/yaplite login-url          (once: makes the secret, prints the login address)
+#   install -Dm644 yaplite.service ~/.config/systemd/user/yaplite.service
+#   systemctl --user daemon-reload && systemctl --user enable --now yaplite
+#   loginctl enable-linger "$USER"          (to keep it running while you are logged out)
+#
+# The service cannot write to your home, so the secret has to exist first.
+[Unit]
+Description=yaplite, a text-only Discord web client
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/yaplite --config %h/.config/yaplite/config.toml
+# Or keep the token out of your home and hand it over as a credential
+# (read from $CREDENTIALS_DIRECTORY/discord-token):
+#LoadCredential=discord-token:/etc/yaplite/token
+Restart=on-failure
+RestartSec=5
+
+# A small box around it: it talks to Discord and listens on one port.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=256M
+
+[Install]
+WantedBy=default.target

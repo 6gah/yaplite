@@ -1,0 +1,71 @@
+[package]
+name = "yaplite"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+repository = "https://github.com/6gah/yaplite"
+license = "GPL-3.0-or-later"
+description = "A small, fast, text-only Discord web client you host yourself"
+
+[features]
+default = ["calls"]
+# Voice calls: the server joins the voice channel with Yapfast's voice code,
+# and the browser's microphone and speakers are bridged to it.
+calls = []
+
+[dependencies]
+# Yapfast's Discord code (wiredtenshi's yapfast-discord crate): login store,
+# client identity, gateway, REST. Pinned to one commit of the upstream repo.
+yapfast-discord = { git = "https://github.com/yapfast/yapfast", rev = "0d9b811fbe253611bfe99ef36031f610205eace2" }
+anyhow = "1"
+# The API's answers and long socket events, compressed (brotli and gzip).
+brotli = { version = "9", default-features = false, features = ["std"] }
+flate2 = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws", "json", "query"] }
+futures-util = "0.3"
+# mallopt, to keep memory from creeping: see main.rs.
+libc = "0.2"
+rand = "0.9"
+# The same provider Yapfast installs; yapfast-discord's reqwest has none.
+rustls = { version = "0.23", features = ["aws_lc_rs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+# The QR codes of the first-run page and the phone link, drawn as SVG here.
+qrcode = { version = "0.14", default-features = false }
+# The config file.
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "macros", "signal", "process", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[build-dependencies]
+base64 = "0.22"
+brotli = { version = "9", default-features = false, features = ["std"] }
+# The shortcode and name list of the emoji picker, written at build time:
+# gemoji's shortcodes (MIT) and Unicode's names (Unicode-3.0).
+emojis = "0.9"
+flate2 = "1"
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+base64 = "0.22"
+tower = { version = "0.5", features = ["util"] }
+tokio-tungstenite = { version = "0.26", default-features = false, features = ["connect"] }
+
+# yapfast-discord needs the patches the yapfast workspace applies to its
+# dependencies: cargo does not inherit them through a git dependency.
+[patch.crates-io]
+webrtc-sys = { git = "https://github.com/yapfast/yapfast", rev = "0d9b811fbe253611bfe99ef36031f610205eace2" }
+davey = { git = "https://github.com/yapfast/yapfast", rev = "0d9b811fbe253611bfe99ef36031f610205eace2" }
+tungstenite = { git = "https://github.com/yapfast/yapfast", rev = "0d9b811fbe253611bfe99ef36031f610205eace2" }
+
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true
