@@ -591,6 +591,7 @@ async fn api_lists<B: Backend>(State(state): State<Shared<B>>) -> Json<lists::Li
     // A call going on: the page loads its part at once, to take its sound.
     #[cfg(feature = "calls")]
     if let Some(calls) = &state.calls {
+        lists.dmcall = true;
         let call = calls.state();
         if call.phase != crate::calls::Phase::Idle {
             lists.call = Some(json!({ "guild": call.guild, "channel": call.channel }));

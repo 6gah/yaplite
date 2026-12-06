@@ -127,7 +127,7 @@ const star = (on) => '<span class="star' + (on ? " on" : "") + '" role="button" 
 function renderNav() {
   const f = S.filter.toLowerCase(), hit = (n) => !f || n.toLowerCase().includes(f), uo = S.unreadOnly;
   const out = [], pinned = new Set(S.favs);
-  const dmRow = (d, cls) => '<button class="' + rowClass(cls, d, d.id) + '" data-chan="' + d.id + '" data-name="' + esc(d.name) + '" data-fav="' + d.id + '">' + avatar(d.avatar, d.name, "sm", 24) + '<span class="name">' + esc(d.name) + (d.request ? " (request)" : "") + "</span>" + mark(d) + star(pinned.has(d.id)) + "</button>";
+  const dmRow = (d, cls) => '<button class="' + rowClass(cls, d, d.id) + '" data-chan="' + d.id + '" data-name="' + esc(d.name) + '" data-fav="' + d.id + '">' + avatar(d.avatar, d.name, "sm", 24) + '<span class="name">' + esc(d.name) + (d.request ? " (request)" : "") + (d.call ? " &#128222;" : "") + "</span>" + mark(d) + star(pinned.has(d.id)) + "</button>";
   const chanRow = (c, g, cls) => '<button class="' + rowClass(cls, c, c.id) + '" data-chan="' + c.id + '" data-name="' + esc(c.name) + '" data-guild-of="' + g.id + '" data-fav="' + g.id + ":" + c.id + '"><span class="name"># ' + esc(c.name) + (cls === "fav" ? ' <small>' + esc(g.name) + "</small>" : "") + "</span>" + mark(c) + star(pinned.has(g.id + ":" + c.id)) + "</button>";
   // a voice channel joins on click; who is in it shows under it
   const vcRow = (c, g) => '<button class="row chan vc' + (c.can_send ? "" : " muted") + '" data-vc="' + c.id + '" data-guild-of="' + g.id + '" data-name="' + esc(c.name) + '"><span class="name">&#128266; ' + esc(c.name) + "</span></button>" + (c.people || []).map((p) => '<div class="vp" data-vu="' + p.id + '">' + avatar(p.avatar, p.name, "sm", 24) + "<span>" + esc(p.name) + "</span>" + (p.deaf ? "<i>&#127911;</i>" : p.muted ? "<i>&#128263;</i>" : "") + "</div>").join("");
@@ -197,7 +197,7 @@ async function loadLists() {
     loadMine(S.lists.me && S.lists.me.id || "-");
     $("who").textContent = S.lists.me ? S.lists.me.name || "me" : "yaplite";
     setStatus(S.lists.status);
-    if (S.lists.call) calls();
+    if (S.lists.call || S.lists.dms.some((d) => d.ring)) calls();
     renderNav();
     if (S.note) S.note(was);
     for (const id of new Set([...S.open, ...S.favs.filter((k) => k.includes(":")).map((k) => k.split(":")[0])])) loadChans(id, true);
@@ -422,6 +422,7 @@ async function openChannel(c) {
   if (c.dm) S.cur.can_send = true;
   if (c.guild && !S.chans[c.guild]) loadChans(c.guild, true);
   $("title").textContent = (c.dm ? "" : "# ") + c.name;
+  $("dmcall").hidden = !(c.dm && S.lists.dmcall);
   $("topic").innerHTML = linked(S.cur.topic);
   const cached = seen.get(c.id);
   if (cached) {
@@ -560,6 +561,7 @@ function renderPeople() {
   }
   $("people").innerHTML = h || '<div class="empty">No member list for this channel</div>';
 }
+$("dmcall").addEventListener("click", () => calls(() => H.call("@me", S.cur.id)));
 $("ppl-btn").addEventListener("click", () => { S.pplOn = !S.pplOn; if (!narrow.matches) store.set("ppl", S.pplOn); renderPeople(); });
 $("people").addEventListener("click", (e) => { const b = e.target.closest("[data-user]"); if (b) openCard(b.dataset.user); });
 

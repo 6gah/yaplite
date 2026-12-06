@@ -42,6 +42,12 @@ pub struct DmOut {
     pub muted: bool,
     /// A message request, not yet accepted in Discord.
     pub request: bool,
+    /// A call is going on here.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub call: bool,
+    /// Discord is ringing this account for it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ring: bool,
     /// The last message read here, for the page's "new" line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_read: Option<String>,
@@ -87,20 +93,46 @@ pub struct InVoice {
     pub deaf: bool,
 }
 
+impl From<&yapfast_discord::service::VoiceMember> for InVoice {
+    fn from(person: &yapfast_discord::service::VoiceMember) -> Self {
+        Self {
+            id: person.user_id.clone(),
+            name: person.name.clone(),
+            avatar: person.avatar.clone(),
+            muted: person.muted,
+            deaf: person.deafened,
+        }
+    }
+}
+
 /// Who is in voice channel `channel`, in Discord's order (by name).
 pub fn in_voice(snapshot: &Snapshot, channel: &str) -> Vec<InVoice> {
-    snapshot.voice.get(channel).map_or_else(Vec::new, |people| {
-        people
-            .iter()
-            .map(|person| InVoice {
-                id: person.user_id.clone(),
-                name: person.name.clone(),
-                avatar: person.avatar.clone(),
-                muted: person.muted,
-                deaf: person.deafened,
-            })
-            .collect()
-    })
+    snapshot
+        .voice
+        .get(channel)
+        .map_or_else(Vec::new, |people| people.iter().map(InVoice::from).collect())
+}
+
+/// Whom Discord is ringing for the DM call in `channel`, apart from those
+/// already in it.
+pub fn ringing(snapshot: &Snapshot, channel: &str) -> Vec<InVoice> {
+    snapshot
+        .conversations
+        .iter()
+        .find(|found| found.id == channel)
+        .map_or_else(Vec::new, |found| {
+            found
+                .ringing
+                .iter()
+                .filter(|person| {
+                    !snapshot
+                        .voice
+                        .get(channel)
+                        .is_some_and(|here| here.iter().any(|in_call| in_call.user_id == person.user_id))
+                })
+                .map(InVoice::from)
+                .collect()
+        })
 }
 
 /// A voice channel a person may see and join: not hidden, not a stage.
@@ -117,6 +149,9 @@ pub struct Lists {
     /// The call this server holds, `{guild, channel}`, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub call: Option<serde_json::Value>,
+    /// This server joins calls, DMs' too: the page shows the call button.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub dmcall: bool,
 }
 
 pub fn status(snapshot: &Snapshot) -> &'static str {
@@ -185,6 +220,10 @@ pub fn lists(snapshot: &Snapshot) -> Lists {
             mentions: conversation.mentions,
             muted: conversation.muted,
             request: conversation.request,
+            call: conversation.call,
+            ring: snapshot.user_id.as_ref().is_some_and(|me| {
+                conversation.ringing.iter().any(|person| &person.user_id == me)
+            }),
             last_read: snowflake(conversation.last_read),
         })
         .collect();
@@ -194,6 +233,7 @@ pub fn lists(snapshot: &Snapshot) -> Lists {
         guilds,
         dms,
         call: None,
+        dmcall: false,
     }
 }
 

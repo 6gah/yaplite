@@ -24,3 +24,29 @@
 .row.vc.incall { color: var(--text); }
 #ctop { color: var(--ok); display: none; }
 @media (max-width: 1100px) { #ctop:not([hidden]) { display: grid; place-items: center; } }
+#cppl { display: flex; flex-direction: column; gap: 2px; }
+#cppl:empty { display: none; }
+.cm { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding: 2px 0; border-radius: 4px; }
+.cm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cm i { font-style: normal; font-size: 12px; margin-left: auto; color: var(--dim); }
+.cm.ringing { opacity: .65; }
+.cm.spk .av { box-shadow: 0 0 0 2px var(--ok); }
+.cm.spk span { color: var(--text); }
+#dmcall.on { color: var(--ok); }
+.row.dm.incall .name, .row.fav.incall .name { color: var(--ok); }
+#vol { position: fixed; z-index: 60; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; width: 240px; box-shadow: 0 6px 24px rgba(0,0,0,.4); font-size: 14px; }
+#vol label { display: flex; align-items: center; gap: 8px; }
+#vol input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+#vol output { min-width: 40px; text-align: right; color: var(--dim); font-size: 13px; }
+#vol button { align-self: flex-start; color: var(--link); text-decoration: underline; font-size: 13px; }
+#ring { position: fixed; z-index: 70; top: 12px; right: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.45); max-width: calc(100vw - 24px); animation: ringin .25s ease-out; }
+#ring .av { --av: 40px; }
+#ring .rt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+#ring .rt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ring .rt span { color: var(--dim); font-size: 12px; }
+#ring button { border-radius: 6px; padding: 7px 12px; font-size: 13px; color: #fff; }
+#ring .ok { background: var(--ok); }
+#ring .no { background: var(--alert); }
+@keyframes ringin { from { transform: translateY(-12px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #ring { animation: none; } }
+@media (max-width: 520px) { #ring { left: 12px; right: 12px; } #ring .rt { flex: 1; } }

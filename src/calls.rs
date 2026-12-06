@@ -13,18 +13,24 @@
 //!   at 16 kHz, 640 bytes a frame (32 KB/s each way).
 //!
 //! The page sends `{"op":"join","guild":G,"channel":C}`, `{"op":"leave"}`,
-//! `{"op":"mute","on":B}`, `{"op":"deaf","on":B}`, and
+//! `{"op":"mute","on":B}`, `{"op":"deaf","on":B}`, `{"op":"vols","map":{ID:V}}`
+//! (everyone's volume for this listener, 0 to 2), `{"op":"mic","mode":"vad"|
+//! "ptt","db":D}` (voice activity above D dBFS, or push to talk),
+//! `{"op":"ptt","on":B}` (the key is down), `{"op":"decline","channel":C}`
+//! (stops a DM call ringing this account), and
 //! `{"op":"audio","up":"opus"|"pcm","down":"opus"|"pcm"}`, which makes this
 //! socket the one whose microphone goes out and which hears the call (the
 //! last to ask wins). The server sends `{"t":"call",...}` with the state on
-//! every change, `{"t":"speaking","users":[...]}` while in a call, and
+//! every change, `{"t":"speaking","users":[...]}` while in a call,
+//! `{"t":"members","users":[...],"ringing":[...]}` (who is in it, and whom
+//! a DM call rings) when that changes, and
 //! `{"t":"audio","on":false}` when another page took the sound over.
 
 use std::{
     collections::HashMap,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
     },
     time::{Duration, Instant},
 };
@@ -37,7 +43,7 @@ use serde_json::json;
 use tokio::sync::{mpsc, watch};
 use yapfast_discord::{
     opus,
-    ready::Access,
+    ready::{Access, PRIVATE},
     service::{Discord, Live, Snapshot, Status, VoiceServer},
     voice::{Call, Listener, Microphone, Track, live_microphone},
 };
@@ -122,12 +128,17 @@ pub fn decibels_float(samples: &[f32]) -> f32 {
     10.0 * power.max(1e-10).log10()
 }
 
-/// Everyone's interleaved stereo frames summed into one, as floats.
-pub fn mix(voices: &[(u64, &[i16])]) -> Vec<f32> {
+/// Everyone's interleaved stereo frames summed into one, as floats, each
+/// voice at the volume this listener gave it (1.0 where none).
+pub fn mix(voices: &[(u64, &[i16])], volumes: &HashMap<u64, f32>) -> Vec<f32> {
     let mut out = vec![0.0f32; FRAME * 2];
-    for (_, samples) in voices {
+    for (user, samples) in voices {
+        let volume = volumes.get(user).copied().unwrap_or(1.0);
+        if volume <= 0.0 {
+            continue;
+        }
         for (into, sample) in out.iter_mut().zip(samples.iter()) {
-            *into += f32::from(*sample) / 32768.0;
+            *into += f32::from(*sample) / 32768.0 * volume;
         }
     }
     for sample in &mut out {
@@ -245,8 +256,8 @@ pub struct Gate {
 
 impl Gate {
     /// Takes one frame's loudness; says whether the gate is open after it.
-    pub fn hear(&mut self, decibels: f32) -> bool {
-        if decibels > SPEAKING_FLOOR {
+    pub fn hear(&mut self, decibels: f32, floor: f32) -> bool {
+        if decibels > floor {
             self.quiet = 0;
             self.open = true;
         } else if self.open {
@@ -295,6 +306,13 @@ pub struct Bridge {
     down: Mutex<Option<Down>>,
     deafened: AtomicBool,
     muted: AtomicBool,
+    /// The microphone's gate floor in dBFS as float bits, 0 for the default.
+    floor: AtomicU32,
+    /// Push to talk instead of voice activity, and whether its key is down.
+    push: AtomicBool,
+    key: AtomicBool,
+    /// What this listener set each voice's volume to, 0 to 2.
+    volumes: Mutex<HashMap<u64, f32>>,
     heard: Mutex<HashMap<u64, Instant>>,
     ended: Mutex<Option<mpsc::UnboundedSender<String>>>,
     mic: Mutex<Option<Mic>>,
@@ -338,7 +356,14 @@ impl Bridge {
             return;
         }
         let was = mic.gate.open;
-        let open = mic.gate.hear(decibels_float(samples));
+        let open = if self.push.load(Ordering::Relaxed) {
+            // Frames come while the key is down (and its release delay); the
+            // key's own message closes the gate.
+            mic.gate.open = self.key.load(Ordering::Relaxed);
+            mic.gate.open
+        } else {
+            mic.gate.hear(decibels_float(samples), self.floor())
+        };
         if open {
             if !was {
                 (mic.talk)(true);
@@ -347,6 +372,42 @@ impl Bridge {
         } else if was {
             (mic.talk)(false);
         }
+    }
+
+    /// The gate's floor in dBFS.
+    fn floor(&self) -> f32 {
+        match self.floor.load(Ordering::Relaxed) {
+            0 => SPEAKING_FLOOR,
+            bits => f32::from_bits(bits),
+        }
+    }
+
+    /// Voice activity above `db` dBFS (clamped to a useful range), or push to talk.
+    pub fn set_mode(&self, push: bool, db: Option<f32>) {
+        if let Some(db) = db.filter(|db| db.is_finite()) {
+            self.floor
+                .store(db.clamp(-100.0, -5.0).to_bits(), Ordering::Relaxed);
+        }
+        self.push.store(push, Ordering::Relaxed);
+        self.set_key(false);
+    }
+
+    /// The push to talk key went down or up; up closes the gate.
+    pub fn set_key(&self, down: bool) {
+        self.key.store(down, Ordering::Relaxed);
+        if !down {
+            self.set_mic_quiet();
+        }
+    }
+
+    /// Everyone's volume, replacing what was set: 0 to 2, by Discord id.
+    pub fn set_volumes(&self, volumes: &HashMap<String, f32>) {
+        *lock(&self.volumes) = volumes
+            .iter()
+            .filter_map(|(user, volume)| {
+                Some((user.parse().ok()?, volume.is_finite().then_some(volume.clamp(0.0, 2.0))?))
+            })
+            .collect();
     }
 
     fn set_mic(&self, mic: Option<Mic>) {
@@ -384,7 +445,8 @@ impl Listener for Bridge {
         }
         let mut down = lock(&self.down);
         let Some(down) = down.as_mut() else { return };
-        let frame = match down.link.encode(&mix(voices)) {
+        let mixed = mix(voices, &lock(&self.volumes));
+        let frame = match down.link.encode(&mixed) {
             Ok(frame) => frame,
             Err(error) => {
                 tracing::warn!(
@@ -433,6 +495,7 @@ pub struct Calls {
     owner: AtomicU64,
     sockets: AtomicU64,
     me: watch::Receiver<Arc<Snapshot>>,
+    discord: Discord,
 }
 
 impl Calls {
@@ -442,6 +505,7 @@ impl Calls {
         let (state_out, state) = watch::channel(CallState::default());
         let bridge = Arc::new(Bridge::default());
         let me = discord.snapshots();
+        let own = discord.clone();
         tokio::spawn(keeper(discord, bridge.clone(), receiver, state_out));
         Arc::new(Self {
             orders,
@@ -450,6 +514,7 @@ impl Calls {
             owner: AtomicU64::new(0),
             sockets: AtomicU64::new(0),
             me,
+            discord: own,
         })
     }
 
@@ -465,6 +530,15 @@ impl Calls {
 /// Whether this account may join voice channel `channel` of `guild`, and its
 /// and its server's names.
 pub fn joinable(snapshot: &Snapshot, guild: &str, channel: &str) -> Option<(String, String)> {
+    if guild == PRIVATE {
+        // A DM or group DM, not a request or spam.
+        let found = snapshot
+            .conversations
+            .iter()
+            .find(|found| found.id == channel && !found.request && !found.spam)?;
+        let kind = if found.group { "Group call" } else { "Direct call" };
+        return Some((found.name.clone(), kind.to_owned()));
+    }
     let server = snapshot
         .servers
         .iter()
@@ -676,6 +750,29 @@ async fn run(
             false,
         );
     };
+    // Starting a DM call, rather than joining one, rings the others, once
+    // Discord has the call: it rings only in one.
+    if guild == PRIVATE {
+        let me = snapshots.borrow().user_id.clone().unwrap_or_default();
+        let alone = snapshots
+            .borrow()
+            .voice
+            .get(&channel)
+            .is_none_or(|people| people.iter().all(|person| person.user_id == me));
+        if alone {
+            let (discord, channel) = (discord.clone(), channel.clone());
+            tokio::spawn(async move {
+                let mut states = discord.snapshots();
+                let started = states.wait_for(|snapshot| {
+                    snapshot.conversations.iter().any(|found| found.id == channel && found.call)
+                });
+                let _ = tokio::time::timeout(Duration::from_secs(5), started).await;
+                if let Err(error) = discord.ring(&channel).await {
+                    tracing::warn!(error = format!("{error:#}"), "could not ring the call");
+                }
+            });
+        }
+    }
     state.send_modify(|state| state.phase = Phase::Connected);
     apply(&state.borrow());
     tell(&channel, &state.borrow());
@@ -778,6 +875,9 @@ struct Op {
     on: Option<bool>,
     up: Option<Codec>,
     down: Option<Codec>,
+    map: Option<HashMap<String, f32>>,
+    mode: Option<String>,
+    db: Option<f32>,
 }
 
 /// How often the page hears who speaks, while it changes.
@@ -792,6 +892,7 @@ pub async fn socket(calls: Arc<Calls>, socket: ws::WebSocket) {
     let (sound, mut sounds) = mpsc::channel::<Bytes>(DOWN_QUEUE);
     let mut uplink: Option<Uplink> = None;
     let mut spoke: Vec<String> = Vec::new();
+    let mut members: (Vec<crate::lists::InVoice>, Vec<crate::lists::InVoice>) = Default::default();
     let mut owned = false;
     let start = tokio::time::Instant::now();
     let mut speaking = tokio::time::interval(SPEAKING_EVERY);
@@ -838,6 +939,17 @@ pub async fn socket(calls: Arc<Calls>, socket: ws::WebSocket) {
                         "leave" => calls.order(Order::Leave),
                         "mute" => calls.order(Order::Mute(op.on.unwrap_or(true))),
                         "deaf" => calls.order(Order::Deaf(op.on.unwrap_or(true))),
+                        "vols" => calls.bridge.set_volumes(&op.map.unwrap_or_default()),
+                        "mic" => calls.bridge.set_mode(op.mode.as_deref() == Some("ptt"), op.db),
+                        "ptt" => calls.bridge.set_key(op.on.unwrap_or(false)),
+                        "decline" => if let Some(channel) = op.channel {
+                            let discord = calls.discord.clone();
+                            tokio::spawn(async move {
+                                if let Err(error) = discord.decline(&channel).await {
+                                    tracing::warn!(error = format!("{error:#}"), "could not decline the call");
+                                }
+                            });
+                        },
                         "audio" => {
                             let (up, down) = (op.up.unwrap_or(Codec::Opus), op.down.unwrap_or(Codec::Opus));
                             match (Uplink::new(up), calls.bridge.take_down(id, down, sound.clone())) {
@@ -871,6 +983,17 @@ pub async fn socket(calls: Arc<Calls>, socket: ws::WebSocket) {
                     uplink = None;
                     ws::Message::Text(json!({"t": "audio", "on": false}).to_string().into())
                 } else {
+                    let channel = calls.state.borrow().channel.clone();
+                    let here = channel.map_or_else(Default::default, |channel| {
+                        let snapshot = calls.me.borrow();
+                        (crate::lists::in_voice(&snapshot, &channel), crate::lists::ringing(&snapshot, &channel))
+                    });
+                    if here != members {
+                        members = here;
+                        if out.send(ws::Message::Text(json!({"t": "members", "users": members.0, "ringing": members.1}).to_string().into())).await.is_err() {
+                            break;
+                        }
+                    }
                     let now = if calls.state.borrow().phase == Phase::Connected {
                         let me = calls.me.borrow().user_id.clone();
                         calls.bridge.speaking(me.as_deref())
@@ -982,22 +1105,34 @@ mod tests {
     fn voices_mix_and_clip() {
         let loud = [20_000i16; FRAME * 2];
         let quiet = [1_000i16; FRAME * 2];
-        let mixed = mix(&[(1, &loud), (2, &quiet)]);
+        let none = HashMap::new();
+        let mixed = mix(&[(1, &loud), (2, &quiet)], &none);
         assert!((mixed[0] - 21_000.0 / 32768.0).abs() < 1e-4);
-        let clipped = mix(&[(1, &loud), (2, &loud)]);
+        let clipped = mix(&[(1, &loud), (2, &loud)], &none);
         assert_eq!(clipped[5], 1.0);
-        assert_eq!(mix(&[]).iter().copied().fold(0.0, f32::max), 0.0);
+        assert_eq!(mix(&[], &none).iter().copied().fold(0.0, f32::max), 0.0);
+        // Each voice at the volume this listener gave it; 0 is silence.
+        let volumes = HashMap::from([(1, 0.5), (2, 0.0)]);
+        let set = mix(&[(1, &loud), (2, &quiet)], &volumes);
+        assert!((set[0] - 10_000.0 / 32768.0).abs() < 1e-4);
+        let doubled = mix(&[(2, &quiet)], &HashMap::from([(2, 2.0)]));
+        assert!((doubled[0] - 2_000.0 / 32768.0).abs() < 1e-4);
     }
 
     #[test]
     fn the_gate_opens_on_speech_and_holds_a_while() {
         let mut gate = Gate::default();
-        assert!(!gate.hear(-70.0), "silence keeps it closed");
-        assert!(gate.hear(-20.0));
+        let floor = SPEAKING_FLOOR;
+        assert!(!gate.hear(-70.0, floor), "silence keeps it closed");
+        assert!(gate.hear(-20.0, floor));
         for _ in 0..GATE_HOLD {
-            assert!(gate.hear(-70.0), "held after the last word");
+            assert!(gate.hear(-70.0, floor), "held after the last word");
         }
-        assert!(!gate.hear(-70.0), "and closed after");
+        assert!(!gate.hear(-70.0, floor), "and closed after");
+        // A higher floor ignores what a lower one hears.
+        let mut strict = Gate::default();
+        assert!(!strict.hear(-40.0, -30.0));
+        assert!(strict.hear(-20.0, -30.0));
     }
 
     /// A tick hands the page the mix while it listens, never while deafened,
@@ -1053,5 +1188,59 @@ mod tests {
         bridge.microphone(&tone(440.0, 0.5, FRAME));
         assert!(bridge.speaking(Some("9")).is_empty(), "muted shows no ring");
         assert!(!talking.load(Ordering::Relaxed), "and stops the track");
+    }
+
+    #[test]
+    fn the_sensitivity_and_push_to_talk_decide_what_goes_out() {
+        let bridge = Bridge::default();
+        let (microphone, _input) = live_microphone();
+        let talking = Arc::new(AtomicBool::new(false));
+        let talk = {
+            let talking = talking.clone();
+            Box::new(move |on| talking.store(on, Ordering::Relaxed))
+        };
+        bridge.set_mic(Some(Mic {
+            microphone,
+            talk,
+            gate: Gate::default(),
+        }));
+        // 0.01 is about -43 dBFS: heard at the default floor, not above -30.
+        let faint = tone(440.0, 0.014, FRAME);
+        bridge.set_mode(false, Some(-30.0));
+        bridge.microphone(&faint);
+        assert!(!talking.load(Ordering::Relaxed), "below the floor");
+        bridge.set_mode(false, Some(-60.0));
+        bridge.microphone(&faint);
+        assert!(talking.load(Ordering::Relaxed), "above a lower floor");
+        // Push to talk: nothing opens by itself, the key does.
+        bridge.set_mode(true, None);
+        assert!(!talking.load(Ordering::Relaxed), "a mode change closes it");
+        bridge.microphone(&tone(440.0, 0.5, FRAME));
+        assert!(!talking.load(Ordering::Relaxed), "no key, no sound");
+        bridge.set_key(true);
+        bridge.microphone(&faint);
+        assert!(talking.load(Ordering::Relaxed), "the key opens it, whatever the level");
+        bridge.set_key(false);
+        assert!(!talking.load(Ordering::Relaxed), "and its release closes it");
+        assert_eq!(bridge.floor(), -60.0, "the floor stays for voice activity");
+        bridge.set_mode(false, Some(f32::NAN));
+        assert_eq!(bridge.floor(), -60.0, "a nonsense floor is ignored");
+        bridge.set_mode(false, Some(5.0));
+        assert_eq!(bridge.floor(), -5.0, "and a wild one clamped");
+    }
+
+    #[test]
+    fn volumes_are_clamped_and_unknown_ids_dropped() {
+        let bridge = Bridge::default();
+        bridge.set_volumes(&HashMap::from([
+            ("7".to_owned(), 5.0),
+            ("8".to_owned(), -1.0),
+            ("x".to_owned(), 1.0),
+            ("9".to_owned(), f32::NAN),
+        ]));
+        let volumes = lock(&bridge.volumes);
+        assert_eq!(volumes.get(&7), Some(&2.0));
+        assert_eq!(volumes.get(&8), Some(&0.0));
+        assert_eq!(volumes.len(), 2);
     }
 }

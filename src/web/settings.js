@@ -10,7 +10,7 @@ setCss = new Promise((ok) => { css.onload = css.onerror = ok; });
 document.head.append(css);
 const JSON_H = { "content-type": "application/json" };
 const put = (path, body, method) => api(path, { method: method || "POST", headers: JSON_H, body: JSON.stringify(body) });
-const tabs = [["look", "Appearance"], ["note", "Notifications"], ["status", "Status"], ["access", "Access"], ["keys", "Keys"]];
+const tabs = [["look", "Appearance"], ["note", "Notifications"], ["voice", "Voice"], ["status", "Status"], ["access", "Access"], ["keys", "Keys"]];
 let box = null, cur = "look", info = null, from = null;
 
 // ---------- the look
@@ -92,7 +92,7 @@ function notes(b) {
   const can = typeof Notification === "function";
   b.innerHTML = '<h3>Desktop notifications</h3><label><input type="checkbox" id="s-notif"' + (store.get("notif", false) ? " checked" : "") + (can ? "" : " disabled") + '> Notify me of DMs and mentions while this tab is in the background</label>' +
     '<span class="note" id="s-nmsg">' + (can ? (Notification.permission === "denied" ? "The browser blocks notifications for this site: allow them in its site settings." : "The browser asks once.") : "This browser has no notifications.") + "</span>" +
-    '<h3>Sound</h3><label><input type="checkbox" id="s-snd"' + (store.get("snd", false) ? " checked" : "") + '> Play a sound for a new DM or mention</label><div class="row2"><button type="button" class="go quiet" id="s-test">Test</button></div>' +
+    '<h3>Sound</h3><label><input type="checkbox" id="s-snd"' + (store.get("snd", false) ? " checked" : "") + '> Play a sound for a new DM or mention, a call ringing, and people joining or leaving a call</label><div class="row2"><button type="button" class="go quiet" id="s-test">Test</button></div>' +
     '<span class="note">Notifications work while the page is open in a tab or window, and not when it is closed.</span>';
   const msg = b.querySelector("#s-nmsg");
   b.querySelector("#s-notif").onchange = async (e) => {
@@ -106,6 +106,68 @@ function notes(b) {
   b.querySelector("#s-test").onclick = () => {
     ping();
     if (can && Notification.permission === "granted") try { new Notification("yaplite", { body: "This is a test.", icon: "/favicon.svg" }); } catch {}
+  };
+}
+
+// ---------- voice: how the microphone opens in a call, and its sensitivity
+const KEYNAME = { Backquote: "` (backtick)", Space: "Space", Escape: "Escape" };
+const keyName = (c) => KEYNAME[c] || c.replace(/^(Key|Digit)/, "");
+const vcGet = () => ({ mode: "vad", key: "Backquote", delay: 200, db: -50, ...store.get("vc", {}) });
+let stopMeter = null;
+function voice(b) {
+  const v = vcGet();
+  const save = () => { store.set("vc", v); if (H.voice) H.voice(); };
+  b.innerHTML = '<h3>Input mode</h3><label><input type="radio" name="s-vm" value="vad"' + (v.mode === "vad" ? " checked" : "") + '> Voice activity: the microphone opens when you speak</label>' +
+    '<label><input type="radio" name="s-vm" value="ptt"' + (v.mode === "ptt" ? " checked" : "") + "> Push to talk: hold a key to speak</label>" +
+    '<div class="col" id="s-ptt"><h3>Push to talk key</h3><div class="row2"><button type="button" class="go quiet" id="s-key"></button></div>' +
+    '<span class="note">The key works while this page is in front, not while it is in the background or closed. It does not open the microphone while you type in a box, unless it is a function or modifier key.</span>' +
+    '<h3>Release delay</h3><label><input type="range" id="s-delay" min="0" max="1000" step="50" class="grow" aria-label="Release delay"><output id="s-dv"></output></label></div>' +
+    '<div class="col" id="s-sens"><h3>Input sensitivity</h3><label><input type="range" id="s-db" min="-80" max="-10" step="1" class="grow" aria-label="Input sensitivity"><output id="s-dbv"></output></label>' +
+    '<div class="meter" id="s-meter" aria-hidden="true"><i id="s-lvl"></i><b id="s-thr"></b></div>' +
+    '<div class="row2"><button type="button" class="go quiet" id="s-mt">Test microphone</button><span class="note" id="s-mm">The microphone opens when the bar passes the mark.</span></div></div>' +
+    '<h3>Volume</h3><span class="note">In a call, right-click (or long-press) a person to set their volume from 0 to 200%, or mute them for you only.</span>';
+  const $$ = (q) => b.querySelector(q);
+  const sync = () => {
+    $$("#s-ptt").hidden = v.mode !== "ptt"; $$("#s-sens").hidden = v.mode === "ptt";
+    $$("#s-key").textContent = keyName(v.key); $$("#s-delay").value = v.delay; $$("#s-dv").textContent = v.delay + " ms";
+    $$("#s-db").value = v.db; $$("#s-dbv").textContent = v.db + " dB";
+    $$("#s-thr").style.left = (v.db + 80) / 80 * 100 + "%";
+  };
+  sync();
+  for (const r of b.querySelectorAll("[name=s-vm]")) r.onchange = () => { v.mode = r.value; save(); sync(); };
+  $$("#s-delay").oninput = (e) => { v.delay = +e.target.value; save(); sync(); };
+  $$("#s-db").oninput = (e) => { v.db = +e.target.value; save(); sync(); };
+  $$("#s-key").onclick = () => {
+    const k = $$("#s-key"); k.textContent = "Press a key...";
+    const on = (e) => { e.preventDefault(); e.stopPropagation(); document.removeEventListener("keydown", on, true); if (e.code !== "Escape") { v.key = e.code; save(); } sync(); };
+    document.addEventListener("keydown", on, true);
+  };
+  $$("#s-mt").onclick = async () => {
+    if (stopMeter) { stopMeter(); return; }
+    const mm = $$("#s-mm"), lvl = $$("#s-lvl"), thr = $$("#s-thr"), btn = $$("#s-mt");
+    let ctx, stream, raf = 0;
+    stopMeter = () => { stopMeter = null; cancelAnimationFrame(raf); if (stream) for (const t of stream.getTracks()) t.stop(); if (ctx) ctx.close().catch(() => {}); lvl.style.width = "0"; lvl.classList.remove("on"); btn.textContent = "Test microphone"; };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+      if (!stopMeter) { for (const t of stream.getTracks()) t.stop(); return; }
+      ctx = new AudioContext();
+      const an = ctx.createAnalyser(); an.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(an);
+      const buf = new Float32Array(an.fftSize);
+      btn.textContent = "Stop test"; mm.textContent = "The microphone opens when the bar passes the mark.";
+      const tick = () => {
+        an.getFloatTimeDomainData(buf);
+        let p = 0; for (let i = 0; i < buf.length; i++) p += buf[i] * buf[i];
+        const db = 10 * Math.log10(Math.max(p / buf.length, 1e-10));
+        lvl.style.width = Math.max(0, Math.min(100, (db + 80) / 80 * 100)) + "%";
+        lvl.classList.toggle("on", db > v.db);
+        raf = requestAnimationFrame(tick);
+      };
+      tick();
+    } catch (e) {
+      stopMeter && stopMeter();
+      mm.className = "note bad"; mm.textContent = window.isSecureContext ? "No microphone to test." : "The microphone needs HTTPS.";
+    }
   };
 }
 
@@ -171,9 +233,10 @@ function keys(b) { b.innerHTML = "<dl>" + KEYS.map(([k, d]) => "<dt>" + esc(k) +
 
 // ---------- the dialog
 const ready = (again) => (!again && info ? Promise.resolve(info) : api("/api/settings").then((i) => (info = i)));
-const views = { look, note: notes, status, access, keys };
+const views = { look, note: notes, voice, status, access, keys };
 function show(tab) {
   cur = views[tab] ? tab : "look";
+  if (stopMeter) stopMeter();
   for (const t of box.querySelectorAll(".tabs [data-t]")) t.setAttribute("aria-selected", t.dataset.t === cur);
   const b = box.querySelector(".body"); b.scrollTop = 0;
   views[cur](b);
@@ -197,6 +260,7 @@ function open(tab) {
 function close(back) {
   if (!box || !box.classList.contains("on")) return false;
   box.classList.remove("on");
+  if (stopMeter) stopMeter();
   if (back && from && document.contains(from)) from.focus();
   return true;
 }

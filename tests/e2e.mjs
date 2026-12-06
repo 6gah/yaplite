@@ -254,6 +254,8 @@ async function session(label, ctxOptions, phone) {
   await page.locator("#nav .chan", { hasText: "general" }).first().click();
   await page.waitForFunction(() => document.getElementById("title").textContent === "# general");
   await page.waitForSelector("#msgs .msg");
+  // pictures are on by default now: this part checks the text-only way
+  await page.evaluate(() => { S.pics = false; store.set("pics", false); renderMsgs(false); });
   check(`${label}: pictures start as labelled links`, (await page.locator("#msgs .thumb").count()) === 0 && (await page.locator("#msgs .file[data-show]").count()) > 0);
   await page.locator("#msgs .file[data-show]").last().click();
   await page.waitForSelector("#msgs .thumb img");

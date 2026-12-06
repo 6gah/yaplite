@@ -20,7 +20,7 @@ $("prefs").insertAdjacentHTML("beforebegin",
   '<button type="button" id="cleave" class="cbtn red" title="Disconnect" aria-label="Disconnect">' + ico(HANG) + "</button></div>" +
   '<div class="crow"><span id="cme"></span><button type="button" id="cmute" class="cbtn" aria-pressed="false" title="Mute" aria-label="Mute">' + ico(MIC) + "</button>" +
   '<button type="button" id="cdeaf" class="cbtn" aria-pressed="false" title="Deafen" aria-label="Deafen">' + ico(PHONES) + "</button></div>" +
-  '<div id="cnote" role="status"></div></section>');
+  '<div id="cppl"></div><div id="cnote" role="status"></div></section>');
 $("ppl-btn").insertAdjacentHTML("beforebegin", '<button type="button" id="ctop" title="In a call" aria-label="Show the call" hidden>' + ico(HANG) + "</button>");
 
 // away: another tab or device has the call's sound, until "Use it here"
@@ -35,6 +35,7 @@ function connect() {
   ws.onopen = () => {
     tries = 0;
     if (want) { send({ op: "join", guild: want[0], channel: want[1] }); want = null; }
+    sendMic(); sendVols();
     if (A && A.codecs) send(A.codecs);
   };
   ws.onmessage = (e) => {
@@ -42,6 +43,7 @@ function connect() {
     let ev; try { ev = JSON.parse(e.data); } catch { return; }
     if (ev.t === "call") { if (ev.owned && !A && !want) { away = true; note("The call's sound is on another tab or device.", "Use it here"); } setState(ev.call); }
     else if (ev.t === "speaking") { spk = new Set(ev.users); rings(); }
+    else if (ev.t === "members") people(ev.users, ev.ringing || []);
     else if (ev.t === "audio" && !ev.on) { stopAudio(); away = true; note("The call's sound moved to another tab or device.", "Use it here"); }
   };
   ws.onclose = () => setTimeout(connect, Math.min(1000 * 2 ** tries++, 10000));
@@ -59,7 +61,8 @@ function setState(c) {
     for (const [id, v] of [["cmute", c.muted || c.deafened], ["cdeaf", c.deafened]]) { $(id).setAttribute("aria-pressed", v); $(id).classList.toggle("on", v); }
     $("cmute").title = c.muted ? "Unmute" : "Mute"; $("cdeaf").title = c.deafened ? "Undeafen" : "Deafen";
     if (!A && !away) startAudio();
-  } else if (was !== "idle") { stopAudio(); spk.clear(); away = false; note(""); }
+    if (c.phase === "connected" && was !== "connected") { prev = null; chime("join"); }
+  } else if (was !== "idle") { stopAudio(); spk.clear(); away = false; note(""); prev = null; people([], []); if (was === "connected") chime("leave"); pttSet(false); }
   if (c.error && c.error !== said) toast(c.error);
   said = c.error || "";
   if (was !== c.phase) rings();
@@ -67,8 +70,11 @@ function setState(c) {
 // rings on who speaks, and the call's channel marked, also after the list redraws
 function rings() {
   for (const el of $("nav").querySelectorAll("[data-vu]")) el.classList.toggle("spk", spk.has(el.dataset.vu) && el.closest("#nav") && st.phase === "connected");
-  for (const el of $("nav").querySelectorAll("[data-vc]")) el.classList.toggle("incall", el.dataset.vc === st.channel);
+  for (const el of $("nav").querySelectorAll("[data-vc],[data-chan]")) el.classList.toggle("incall", (el.dataset.vc || el.dataset.chan) === st.channel && st.phase !== "idle");
+  for (const el of $("cppl").querySelectorAll("[data-vu]")) el.classList.toggle("spk", spk.has(el.dataset.vu));
   $("cme").classList.toggle("spk", spk.has(me()));
+  $("dmcall").classList.toggle("on", st.phase !== "idle" && !!S.cur && S.cur.id === st.channel);
+  ringCheck();
 }
 new MutationObserver(rings).observe($("nav"), { childList: true });
 function note(text, act) {
@@ -129,6 +135,7 @@ async function startAudio() {
 // one 20 ms microphone frame: nothing goes while muted
 function up(a, f) {
   if (st.phase !== "connected" || st.muted || st.deafened || !ws || ws.readyState !== 1) return;
+  if (vc().mode === "ptt" && !held) return;
   if (a.enc) {
     a.enc.encode(new AudioData({ format: "f32-planar", sampleRate: 48000, numberOfFrames: FRAME, numberOfChannels: 1, timestamp: a.t, data: f }));
     a.t += 20000;
@@ -163,6 +170,122 @@ function stopAudio(a) {
   a.ctx.close().catch(() => {});
 }
 
+
+// ---------- who is in the call, with a volume of their own each
+const vc = () => ({ mode: "vad", key: "Backquote", delay: 200, db: -50, ...store.get("vc", {}) });
+let prev = null, vols = store.get("vol", {});
+const gain = (id) => { const v = vols[id]; return !v ? 1 : v.m ? 0 : v.v; };
+function sendVols() { const map = {}; for (const id in vols) map[id] = gain(id); send({ op: "vols", map }); }
+function people(list, ringing) {
+  const el = $("cppl");
+  el.innerHTML = list.map((p) => '<div class="cm" data-vu="' + esc(p.id) + '" title="Right-click for volume">' + avatar(p.avatar, p.name, "sm", 24) + "<span>" + esc(p.name) + "</span>" + (gain(p.id) === 0 && p.id !== me() ? "<i>&#128263;</i>" : p.deaf ? "<i>&#127911;</i>" : p.muted ? "<i>&#128263;</i>" : "") + "</div>").join("") +
+    ringing.map((p) => '<div class="cm ringing">' + avatar(p.avatar, p.name, "sm", 24) + "<span>" + esc(p.name) + "</span><i>Calling...</i></div>").join("");
+  rings();
+  // someone else came or went: a small sound, not for the first look at who is there
+  if (st.phase === "connected") {
+    const ids = new Set(list.map((p) => p.id));
+    if (prev) { for (const id of ids) if (!prev.has(id) && id !== me()) { chime("join"); break; } for (const id of prev) if (!ids.has(id) && id !== me()) { chime("leave"); break; } }
+    prev = ids;
+  }
+}
+let pop = null;
+function closePop() { if (pop) { pop.remove(); pop = null; } }
+function volume(id, name, x, y) {
+  closePop();
+  const v = vols[id] || { v: 1, m: false };
+  pop = document.createElement("div");
+  pop.id = "vol"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Volume of " + name);
+  pop.innerHTML = "<b>" + esc(name) + '</b><label>Volume <input type="range" min="0" max="200" step="5" aria-label="Volume"><output></output></label><label><input type="checkbox"> Mute for me</label><button type="button">Reset</button>';
+  document.body.append(pop);
+  const r = pop.querySelector("input[type=range]"), o = pop.querySelector("output"), m = pop.querySelector("input[type=checkbox]");
+  const draw = () => { r.value = Math.round(v.v * 100); o.textContent = Math.round(v.v * 100) + "%"; m.checked = v.m; r.disabled = v.m; };
+  const set = () => { if (v.v === 1 && !v.m) delete vols[id]; else vols[id] = v; store.set("vol", vols); sendVols(); draw(); };
+  r.oninput = () => { v.v = r.value / 100; set(); };
+  m.onchange = () => { v.m = m.checked; set(); };
+  pop.querySelector("button").onclick = () => { v.v = 1; v.m = false; set(); };
+  draw();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  pop.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px"; pop.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
+  r.focus();
+}
+const person = (e) => { const el = e.target.closest("[data-vu]"); return el && el.dataset.vu !== me() ? el : null; };
+function menu(el, x, y) { volume(el.dataset.vu, (el.querySelector("span:not(.av)") || {}).textContent || "", x, y); }
+document.addEventListener("contextmenu", (e) => { const el = person(e); if (el) { e.preventDefault(); menu(el, e.clientX, e.clientY); } });
+let lt = 0;
+document.addEventListener("touchstart", (e) => {
+  const el = person(e); clearTimeout(lt);
+  if (el) { const t = e.touches[0]; lt = setTimeout(() => { if (navigator.vibrate) navigator.vibrate(15); menu(el, t.clientX, t.clientY); }, 500); }
+}, { passive: true });
+for (const t of ["touchend", "touchmove", "touchcancel"]) document.addEventListener(t, () => clearTimeout(lt), { passive: true });
+document.addEventListener("pointerdown", (e) => { if (pop && !pop.contains(e.target)) closePop(); }, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pop) { closePop(); e.stopPropagation(); } }, true);
+
+// ---------- the microphone's mode: voice activity above a floor, or push to talk
+let held = false, rel = 0;
+function sendMic() { const v = vc(); send({ op: "mic", mode: v.mode, db: v.db }); if (v.mode !== "ptt") pttSet(false); }
+function pttSet(on) { clearTimeout(rel); if (held === on) return; held = on; send({ op: "ptt", on }); }
+const typing = (t) => t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+// the key works while this page has focus, and not while typing into a box unless it types nothing
+const types = (e) => typing(e.target) && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey;
+document.addEventListener("keydown", (e) => {
+  const v = vc();
+  if (v.mode !== "ptt" || e.code !== v.key || st.phase !== "connected" || types(e)) return;
+  if (!typing(e.target)) e.preventDefault();
+  pttSet(true);
+});
+document.addEventListener("keyup", (e) => {
+  const v = vc();
+  if (v.mode !== "ptt" || e.code !== v.key || !held) return;
+  clearTimeout(rel); rel = setTimeout(() => pttSet(false), v.delay);
+});
+window.addEventListener("blur", () => pttSet(false));
+H.voice = () => { sendMic(); };
+
+// ---------- sounds made here: joining and leaving, and a call ringing
+let sctx = null;
+const sounds = () => store.get("snd", false) === true;
+function blips(notes, gainV) {
+  try {
+    sctx = sctx || new AudioContext();
+    if (sctx.state === "suspended") sctx.resume().catch(() => {});
+    const t0 = sctx.currentTime + 0.02;
+    for (const [f, at, len] of notes) {
+      const o = sctx.createOscillator(), g = sctx.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + at); g.gain.exponentialRampToValueAtTime(gainV, t0 + at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(g); g.connect(sctx.destination); o.start(t0 + at); o.stop(t0 + at + len + 0.02);
+    }
+  } catch {}
+}
+function chime(kind) {
+  if (!sounds() || st.deafened) return;
+  blips(kind === "join" ? [[523, 0, 0.1], [784, 0.09, 0.16]] : [[784, 0, 0.1], [494, 0.09, 0.18]], 0.18);
+}
+const RING = [[880, 0, 0.14], [660, 0.16, 0.14], [880, 0.6, 0.14], [660, 0.76, 0.14]];
+
+// ---------- an incoming DM call: who, and Accept or Decline, with a ring while it lasts
+const declined = new Set();
+let ringEl = null, ringId = "", ringT = 0;
+function ringStop() { clearInterval(ringT); ringT = 0; if (ringEl) { ringEl.remove(); ringEl = null; } ringId = ""; }
+function ringCheck() {
+  const list = (S.lists.dms || []).filter((d) => d.ring);
+  for (const id of declined) if (!list.some((d) => d.id === id)) declined.delete(id);
+  const d = list.find((d) => !declined.has(d.id) && !(st.phase !== "idle" && st.channel === d.id));
+  if (!d) { ringStop(); return; }
+  if (ringId === d.id) return;
+  ringStop();
+  ringId = d.id;
+  ringEl = document.createElement("div");
+  ringEl.id = "ring"; ringEl.setAttribute("role", "alertdialog"); ringEl.setAttribute("aria-label", "Incoming call");
+  ringEl.innerHTML = avatar(d.avatar, d.name, "sm", 40) + '<div class="rt"><b>' + esc(d.name) + "</b><span>" + (d.group ? "Incoming group call" : "Incoming call") + '</span></div><button type="button" class="ok" aria-label="Accept the call">Accept</button><button type="button" class="no" aria-label="Decline the call">Decline</button>';
+  document.body.append(ringEl);
+  ringEl.querySelector(".ok").onclick = () => { ringStop(); H.call("@me", d.id); };
+  ringEl.querySelector(".no").onclick = () => { declined.add(d.id); send({ op: "decline", channel: d.id }); ringStop(); };
+  const t = Date.now();
+  const again = () => { if (Date.now() - t > 60000) { clearInterval(ringT); return; } if (sounds()) blips(RING, 0.2); };
+  ringT = setInterval(again, 2600); again();
+}
+
 H.call = (guild, channel) => {
   away = false;
   if (st.phase !== "idle" && st.channel === channel) { if (!A) { note(""); startAudio(); } return; }
@@ -171,6 +294,7 @@ H.call = (guild, channel) => {
   if (ws && ws.readyState === 1) send({ op: "join", guild, channel }); else want = [guild, channel];
 };
 // for tests and the curious: what the call and its sound are doing
-H.callState = () => ({ ...st, sound: A && { state: A.ctx.state, rate: A.ctx.sampleRate, up: A.codecs && A.codecs.up, down: A.codecs && A.codecs.down, mic: !!A.mic } });
+H.callState = () => ({ ...st, held, ringing: ringId, vols, sound: A && { state: A.ctx.state, rate: A.ctx.sampleRate, up: A.codecs && A.codecs.up, down: A.codecs && A.codecs.down, mic: !!A.mic } });
 connect();
+ringCheck();
 })();

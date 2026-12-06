@@ -100,7 +100,7 @@ Technical users: config file, Docker and a reverse proxy are below.
   your phone" login). The login is saved as `token` in the data folder,
   readable by you alone. Set `YAPLITE_NO_BROWSER=1` to not open a browser.
 
-It does not do video, screen sharing, DM calls, threads, pins, search or forums. It turns off the game detection and Rich Presence that Yapfast's
+It does not do video, screen sharing, threads, pins, search or forums. It turns off the game detection and Rich Presence that Yapfast's
 Discord code has, so it never shows you as playing something.
 
 ## Credits and licence
@@ -379,12 +379,21 @@ on each change (`phase` is `idle`, `joining` or `connected`; the first also
 says `owned` when another page has the sound), `{"t":"speaking","users":[IDS]}`,
 and `{"t":"audio","on":false}` when another page took the sound. The page
 sends `{"op":"join","guild":G,"channel":C}`, `{"op":"leave"}`,
-`{"op":"mute","on":B}`, `{"op":"deaf","on":B}` and
+`{"op":"mute","on":B}`, `{"op":"deaf","on":B}`,
+`{"op":"vols","map":{ID:V}}` (each person's volume for this listener, 0 to 2),
+`{"op":"mic","mode":"vad"|"ptt","db":D}` (voice activity above D dBFS, or push
+to talk), `{"op":"ptt","on":B}` (the key is down), `{"op":"decline","channel":C}`
+(stops a DM call ringing this account) and
 `{"op":"audio","up":"opus"|"pcm","down":"opus"|"pcm"}`, which makes it the page
 whose microphone goes out and which hears the call. Then each binary frame is
 20 ms of sound: one Opus packet (mono up, stereo down), or 16-bit mono PCM at
 16 kHz for a browser without WebCodecs' Opus. When no page has the sound for
-20 seconds, the call leaves. A channel in the lists has `voice: true` and
+20 seconds, the call leaves. A DM or group DM call joins with guild `@me` and
+the DM's channel id; starting one rings the others, as Discord's client does.
+The socket also sends `{"t":"members","users":[...],"ringing":[...]}` when who is
+in the call, or whom it rings, changes. A DM in the lists has `call: true` while a
+call goes on there and `ring: true` while Discord rings this account, and
+`/api/lists` has `dmcall: true` when this server joins calls. A channel in the lists has `voice: true` and
 `people:[{id,name,avatar,muted,deaf}]`, and `/api/lists` has `call:{guild,channel}`
 while a call goes on.
 
@@ -413,7 +422,10 @@ address with its test token. `ONLY=sidebar`, `session` or `chat` runs one part
 of it (the parts expect a fresh fake Discord); `chat` covers reactions, edits
 and deletes, typing, suggestions and files. `node tests/calls.mjs` checks
 calls the same way, with Chromium's fake microphone and the fake Discord's
-voice server (`ONLY=desktop`, `light`, `phone`, `reload` or `tabs`).
+voice server (`ONLY=desktop`, `light`, `phone`, `reload` or `tabs`), and
+`tests/calls2.mjs` covers DM calls, ringing, push to talk, sensitivity, volumes,
+sounds and the Voice settings (`ONLY=dm`, `ring`, `ptt`, `sens`, `volume`,
+`sounds` or `settings`; a fresh fake Discord for each).
 
 ## Known limits
 
@@ -435,11 +447,15 @@ voice server (`ONLY=desktop`, `light`, `phone`, `reload` or `tabs`).
   request, with no progress bar.
 - `@` offers the people in the member list, those who wrote in what is on the
   page, and Discord's own search of the server by the start of a name.
-- Calls: one at a time, in server voice channels only (no DM calls, video,
-  screen sharing, soundboard or per-person volume). The microphone opens on
-  speech above a fixed level, with the browser's echo cancelling and noise
-  suppression; there is no push to talk. A page reloaded mid-call may need a
-  click before the browser plays sound.
+- Calls: one at a time, in server voice channels and DMs (no video, screen
+  sharing or soundboard). The microphone opens on speech above the level set in
+  Settings, Voice (or with push to talk), with the browser's echo cancelling
+  and noise suppression. The push to talk key works only while the page is in
+  front: a web page cannot see keys in the background. Each person's volume
+  (0 to 200%, or muted for you) is kept in this browser by their user id. The
+  join, leave and ringing sounds are made in the page and follow the sound
+  switch in Settings. A page reloaded mid-call may need a click before the
+  browser plays sound.
 - Windows: the download was cross-built from Linux and checked only under
   Wine (it starts and serves the setup page); "start with my PC" (Run key)
   and the data folder's access on a real Windows PC are untested. Calls have

@@ -58,7 +58,7 @@ for (const [label, opts] of [["desktop", { viewport: { width: 1440, height: 900 
   check(`${label}: the panel is not loaded before it opens`, !reqs.some((u) => u.includes("/settings/")));
   await openSet(page);
   check(`${label}: it loads on first open`, reqs.some((u) => /\/settings\/.*\.js$/.test(u)) && reqs.some((u) => /\/settings\/.*\.css$/.test(u)));
-  check(`${label}: five tabs`, (await page.locator("#set .tabs [data-t]").count()) === 5);
+  check(`${label}: six tabs (Voice among them)`, (await page.locator("#set .tabs [data-t]").count()) === 6);
   await shot("1-appearance");
 
   // appearance
